@@ -24,6 +24,8 @@
     <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
     <!-- Build Jenkins memakai JDK 25; JaCoCo < 0.8.14 tidak bisa membaca class file Java 25. -->
     <jacoco.version>0.8.16</jacoco.version>
+    <!-- Perbaikan CVE-2026-118028: Tomcat bawaan Boot 4.1.2 (11.0.27) rentan. -->
+    <tomcat.version>11.0.29</tomcat.version>
   </properties>
 
   <dependencies>
