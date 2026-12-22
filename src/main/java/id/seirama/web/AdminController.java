@@ -20,6 +20,15 @@ import java.util.List;
 @Controller
 @RequestMapping("/admin")
 public class AdminController {
+    private static final String ADMIN = "admin";
+    private static final String ACTIVE_TAB = "activeTab";
+    private static final String ADMIN_SECTION = "adminSection";
+    private static final String PLAYLISTS = "playlists";
+    private static final String USERS = "users";
+    private static final String ROLES = "roles";
+    private static final String ADMIN_USER_FORM = "admin/user-form";
+    private static final String NOTICE = "notice";
+    private static final String REDIRECT_ADMIN_USERS = "redirect:/admin/users";
     private final AccountService accounts;
     private final MusicService music;
     private final PlayHistoryService history;
@@ -36,8 +45,8 @@ public class AdminController {
         var playlists = music.playlists();
         var insights = music.insights();
         List<UserAccount> users = accounts.all();
-        model.addAttribute("activeTab", "admin");
-        model.addAttribute("adminSection", "dashboard");
+        model.addAttribute(ACTIVE_TAB, ADMIN);
+        model.addAttribute(ADMIN_SECTION, "dashboard");
         model.addAttribute("totalUsers", users.size());
         model.addAttribute("activeUsers", accounts.countActive());
         model.addAttribute("adminUsers", accounts.countActiveAdmins());
@@ -48,7 +57,7 @@ public class AdminController {
                 .count());
         model.addAttribute("insights", insights);
         model.addAttribute("songs", songs);
-        model.addAttribute("playlists", playlists);
+        model.addAttribute(PLAYLISTS, playlists);
         model.addAttribute("totalPlays", history.count());
         model.addAttribute("recentPlays", history.recentAll(8));
         model.addAttribute("recentUsers", accounts.recent(5));
@@ -70,9 +79,9 @@ public class AdminController {
                             || contains(user.getEmail(), needle))
                     .toList();
         }
-        model.addAttribute("activeTab", "admin");
-        model.addAttribute("adminSection", "users");
-        model.addAttribute("users", users);
+        model.addAttribute(ACTIVE_TAB, ADMIN);
+        model.addAttribute(ADMIN_SECTION, USERS);
+        model.addAttribute(USERS, users);
         model.addAttribute("q", q == null ? "" : q);
         model.addAttribute("totalUsers", accounts.count());
         model.addAttribute("activeUsers", accounts.countActive());
@@ -82,11 +91,11 @@ public class AdminController {
 
     @GetMapping("/users/new")
     public String newUser(Model model) {
-        model.addAttribute("activeTab", "admin");
-        model.addAttribute("adminSection", "users");
+        model.addAttribute(ACTIVE_TAB, ADMIN);
+        model.addAttribute(ADMIN_SECTION, USERS);
         model.addAttribute("form", new UserCreateForm());
-        model.addAttribute("roles", UserRole.values());
-        return "admin/user-form";
+        model.addAttribute(ROLES, UserRole.values());
+        return ADMIN_USER_FORM;
     }
 
     @PostMapping("/users")
@@ -99,34 +108,34 @@ public class AdminController {
             result.rejectValue("username", "username.exists", "Username sudah digunakan.");
         }
         if (result.hasErrors()) {
-            model.addAttribute("activeTab", "admin");
-            model.addAttribute("adminSection", "users");
-            model.addAttribute("roles", UserRole.values());
-            return "admin/user-form";
+            model.addAttribute(ACTIVE_TAB, ADMIN);
+            model.addAttribute(ADMIN_SECTION, USERS);
+            model.addAttribute(ROLES, UserRole.values());
+            return ADMIN_USER_FORM;
         }
         try {
             accounts.createByAdmin(form.getUsername(), form.getPassword(), form.getDisplayName(),
                     form.getEmail(), form.getRole());
-            redirect.addFlashAttribute("notice", "Pengguna baru berhasil dibuat.");
-            return "redirect:/admin/users";
+            redirect.addFlashAttribute(NOTICE, "Pengguna baru berhasil dibuat.");
+            return REDIRECT_ADMIN_USERS;
         } catch (IllegalArgumentException exception) {
             result.reject("user.failed", exception.getMessage());
-            model.addAttribute("activeTab", "admin");
-            model.addAttribute("adminSection", "users");
-            model.addAttribute("roles", UserRole.values());
-            return "admin/user-form";
+            model.addAttribute(ACTIVE_TAB, ADMIN);
+            model.addAttribute(ADMIN_SECTION, USERS);
+            model.addAttribute(ROLES, UserRole.values());
+            return ADMIN_USER_FORM;
         }
     }
 
     @GetMapping("/users/{id}/edit")
     public String editUser(@PathVariable long id, Model model) {
         UserAccount account = accounts.require(id);
-        model.addAttribute("activeTab", "admin");
-        model.addAttribute("adminSection", "users");
+        model.addAttribute(ACTIVE_TAB, ADMIN);
+        model.addAttribute(ADMIN_SECTION, USERS);
         model.addAttribute("form", new UserEditForm(account));
         model.addAttribute("user", account);
-        model.addAttribute("roles", UserRole.values());
-        return "admin/user-form";
+        model.addAttribute(ROLES, UserRole.values());
+        return ADMIN_USER_FORM;
     }
 
     @PostMapping("/users/{id}")
@@ -137,24 +146,24 @@ public class AdminController {
             result.rejectValue("confirmPassword", "password.mismatch", "Konfirmasi password tidak cocok.");
         }
         if (result.hasErrors()) {
-            model.addAttribute("activeTab", "admin");
-            model.addAttribute("adminSection", "users");
+            model.addAttribute(ACTIVE_TAB, ADMIN);
+            model.addAttribute(ADMIN_SECTION, USERS);
             model.addAttribute("user", accounts.require(id));
-            model.addAttribute("roles", UserRole.values());
-            return "admin/user-form";
+            model.addAttribute(ROLES, UserRole.values());
+            return ADMIN_USER_FORM;
         }
         try {
             accounts.adminUpdate(id, form.getDisplayName(), form.getEmail(), form.getRole(), form.isActive(),
                     form.getNewPassword(), form.getConfirmPassword());
-            redirect.addFlashAttribute("notice", "Data pengguna berhasil diperbarui.");
-            return "redirect:/admin/users";
+            redirect.addFlashAttribute(NOTICE, "Data pengguna berhasil diperbarui.");
+            return REDIRECT_ADMIN_USERS;
         } catch (IllegalArgumentException exception) {
             result.reject("user.failed", exception.getMessage());
-            model.addAttribute("activeTab", "admin");
-            model.addAttribute("adminSection", "users");
+            model.addAttribute(ACTIVE_TAB, ADMIN);
+            model.addAttribute(ADMIN_SECTION, USERS);
             model.addAttribute("user", accounts.require(id));
-            model.addAttribute("roles", UserRole.values());
-            return "admin/user-form";
+            model.addAttribute(ROLES, UserRole.values());
+            return ADMIN_USER_FORM;
         }
     }
 
@@ -162,11 +171,11 @@ public class AdminController {
     public String toggleUser(@PathVariable long id, RedirectAttributes redirect) {
         try {
             accounts.toggleActive(id);
-            redirect.addFlashAttribute("notice", "Status pengguna diperbarui.");
+            redirect.addFlashAttribute(NOTICE, "Status pengguna diperbarui.");
         } catch (IllegalArgumentException exception) {
             redirect.addFlashAttribute("error", exception.getMessage());
         }
-        return "redirect:/admin/users";
+        return REDIRECT_ADMIN_USERS;
     }
 
     @PostMapping("/users/{id}/delete")
@@ -174,11 +183,11 @@ public class AdminController {
         try {
             UserAccount removed = accounts.delete(id, authentication.getName());
             history.deleteForUser(removed.getUsername());
-            redirect.addFlashAttribute("notice", "Pengguna berhasil dihapus.");
+            redirect.addFlashAttribute(NOTICE, "Pengguna berhasil dihapus.");
         } catch (IllegalArgumentException exception) {
             redirect.addFlashAttribute("error", exception.getMessage());
         }
-        return "redirect:/admin/users";
+        return REDIRECT_ADMIN_USERS;
     }
 
     @GetMapping("/music")
@@ -192,8 +201,8 @@ public class AdminController {
                             || contains(song.getGenre(), needle))
                     .toList();
         }
-        model.addAttribute("activeTab", "admin");
-        model.addAttribute("adminSection", "music");
+        model.addAttribute(ACTIVE_TAB, ADMIN);
+        model.addAttribute(ADMIN_SECTION, "music");
         model.addAttribute("songs", songs);
         model.addAttribute("q", q == null ? "" : q);
         return "admin/music";
@@ -209,9 +218,9 @@ public class AdminController {
                             || contains(playlist.getActivityTag(), needle))
                     .toList();
         }
-        model.addAttribute("activeTab", "admin");
-        model.addAttribute("adminSection", "playlists");
-        model.addAttribute("playlists", playlists);
+        model.addAttribute(ACTIVE_TAB, ADMIN);
+        model.addAttribute(ADMIN_SECTION, PLAYLISTS);
+        model.addAttribute(PLAYLISTS, playlists);
         model.addAttribute("q", q == null ? "" : q);
         return "admin/playlists";
     }

@@ -16,6 +16,7 @@ import java.util.Map;
 
 @Service
 public class GeminiService implements MusicAiPort {
+    private static final String CONTENT = "content";
     private final RestClient restClient;
     private final ObjectMapper objectMapper;
     private final String apiKey;
@@ -75,38 +76,59 @@ public class GeminiService implements MusicAiPort {
         } catch (JsonProcessingException exception) {
             throw new IllegalStateException("AI mengirim rancangan playlist dengan format yang tidak valid.", exception);
         }
-        if (draft == null || draft.name() == null || draft.name().isBlank()
-                || draft.tracks() == null || draft.tracks().isEmpty()) {
-            throw new IllegalStateException("AI tidak menghasilkan playlist yang berisi lagu.");
-        }
-        if (draft.name().length() > 160 || draft.description() != null && draft.description().length() > 1000
-                || draft.activityTag() != null && draft.activityTag().length() > 80 || draft.tracks().size() > 12) {
-            throw new IllegalStateException("Rancangan playlist AI melebihi batas data yang dapat disimpan.");
-        }
+        validateDraft(draft);
         var libraryIds = songs.stream().map(Song::getId).collect(java.util.stream.Collectors.toSet());
-        List<GeneratedPlaylistDraft.Track> tracks = draft.tracks().stream().map(track -> {
-            if (track.title() == null || track.title().isBlank() || track.artist() == null || track.artist().isBlank()) {
-                throw new IllegalStateException("AI menghasilkan lagu tanpa judul atau artis.");
-            }
-            if (track.title().length() > 160 || track.artist().length() > 160
-                    || track.genre() != null && track.genre().length() > 80
-                    || track.reason() != null && track.reason().length() > 500) {
-                throw new IllegalStateException("Data lagu dalam rancangan playlist AI terlalu panjang.");
-            }
-            int releaseYear = track.releaseYear() == null ? 2020 : track.releaseYear();
-            if (releaseYear < 1900 || releaseYear > 2030) releaseYear = 2020;
-            boolean inLibrary = "library".equals(track.source()) && track.songId() != null
-                    && libraryIds.contains(track.songId());
-            return new GeneratedPlaylistDraft.Track(inLibrary ? "library" : "new",
-                    inLibrary ? track.songId() : null, track.title().trim(), track.artist().trim(),
-                    track.genre() == null || track.genre().isBlank() ? "Pop" : track.genre().trim(),
-                    releaseYear,
-                    track.reason() == null ? "" : track.reason().trim());
-        }).toList();
+        List<GeneratedPlaylistDraft.Track> tracks = draft.tracks().stream()
+                .map(track -> sanitizeTrack(track, libraryIds))
+                .toList();
         return new GeneratedPlaylistDraft(draft.name().trim(),
-                draft.description() == null ? "" : draft.description().trim(),
+                trimOr(draft.description(), ""),
                 draft.activityTag() == null ? prompt : draft.activityTag().trim(),
                 Playlist.validCover(draft.coverVariant()), tracks);
+    }
+
+    private void validateDraft(GeneratedPlaylistDraft draft) {
+        if (draft == null || isBlank(draft.name()) || draft.tracks() == null || draft.tracks().isEmpty()) {
+            throw new IllegalStateException("AI tidak menghasilkan playlist yang berisi lagu.");
+        }
+        if (longer(draft.name(), 160) || longer(draft.description(), 1000)
+                || longer(draft.activityTag(), 80) || draft.tracks().size() > 12) {
+            throw new IllegalStateException("Rancangan playlist AI melebihi batas data yang dapat disimpan.");
+        }
+    }
+
+    private GeneratedPlaylistDraft.Track sanitizeTrack(GeneratedPlaylistDraft.Track track,
+                                                       java.util.Set<Long> libraryIds) {
+        if (isBlank(track.title()) || isBlank(track.artist())) {
+            throw new IllegalStateException("AI menghasilkan lagu tanpa judul atau artis.");
+        }
+        if (longer(track.title(), 160) || longer(track.artist(), 160)
+                || longer(track.genre(), 80) || longer(track.reason(), 500)) {
+            throw new IllegalStateException("Data lagu dalam rancangan playlist AI terlalu panjang.");
+        }
+        boolean inLibrary = "library".equals(track.source()) && track.songId() != null
+                && libraryIds.contains(track.songId());
+        return new GeneratedPlaylistDraft.Track(inLibrary ? "library" : "new",
+                inLibrary ? track.songId() : null, track.title().trim(), track.artist().trim(),
+                isBlank(track.genre()) ? "Pop" : track.genre().trim(),
+                validYear(track.releaseYear()),
+                trimOr(track.reason(), ""));
+    }
+
+    private static int validYear(Integer year) {
+        return year == null || year < 1900 || year > 2030 ? 2020 : year;
+    }
+
+    private static boolean isBlank(String value) {
+        return value == null || value.isBlank();
+    }
+
+    private static boolean longer(String value, int max) {
+        return value != null && value.length() > max;
+    }
+
+    private static String trimOr(String value, String fallback) {
+        return value == null ? fallback : value.trim();
     }
 
     @Override
@@ -168,8 +190,8 @@ public class GeminiService implements MusicAiPort {
         request.put("max_tokens", maxOutputTokens + THINKING_HEADROOM);
         request.put("reasoning_effort", "low");
         request.put("messages", List.of(
-                Map.of("role", "system", "content", "Anda adalah kurator musik Seirama. Jawab dalam Bahasa Indonesia."),
-                Map.of("role", "user", "content", prompt)));
+                Map.of("role", "system", CONTENT, "Anda adalah kurator musik Seirama. Jawab dalam Bahasa Indonesia."),
+                Map.of("role", "user", CONTENT, prompt)));
         Map<?, ?> response;
         try {
             response = restClient.post()
@@ -204,7 +226,7 @@ public class GeminiService implements MusicAiPort {
         if (!(response.get("choices") instanceof List<?> choices) || choices.isEmpty()
                 || !(choices.get(0) instanceof Map<?, ?> choice)
                 || !(choice.get("message") instanceof Map<?, ?> message)
-                || !(message.get("content") instanceof String text) || text.isBlank()) {
+                || !(message.get(CONTENT) instanceof String text) || text.isBlank()) {
             throw new IllegalStateException("Respons Gemini tidak berisi jawaban yang dapat ditampilkan.");
         }
         return text;

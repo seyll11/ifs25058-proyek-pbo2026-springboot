@@ -20,7 +20,7 @@ class MusicServiceTest {
     @Test
     void reordersTracksThroughThePersistencePort() {
         MusicPersistencePort persistence = mock(MusicPersistencePort.class);
-        Playlist playlist = new Playlist(7L, "Focus", null, "focus", "focus", null, null, List.of());
+        Playlist playlist = new Playlist(7L, "Focus", null, "focus", "focus", new id.seirama.model.Timestamps(null, null), List.of());
         List<PlaylistTrack> tracks = List.of(
                 new PlaylistTrack(1L, 7L, song(11L, "First"), 0, null),
                 new PlaylistTrack(2L, 7L, song(22L, "Second"), 1, null));
@@ -40,7 +40,7 @@ class MusicServiceTest {
     @Test
     void rejectsInvalidOrderBeforeWritingTracks() {
         MusicPersistencePort persistence = mock(MusicPersistencePort.class);
-        Playlist playlist = new Playlist(7L, "Focus", null, "focus", "focus", null, null, List.of());
+        Playlist playlist = new Playlist(7L, "Focus", null, "focus", "focus", new id.seirama.model.Timestamps(null, null), List.of());
         when(persistence.findPlaylistById(7L)).thenReturn(Optional.of(playlist));
         when(persistence.findTracksByPlaylist(playlist)).thenReturn(
                 List.of(new PlaylistTrack(1L, 7L, song(11L, "First"), 0, null)));

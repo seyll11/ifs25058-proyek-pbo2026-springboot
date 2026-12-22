@@ -15,19 +15,19 @@ public class Playlist {
     private final List<PlaylistTrack> tracks;
 
     public Playlist(String name, String description, String activityTag, String coverVariant) {
-        this(null, name, description, activityTag, validCover(coverVariant), LocalDateTime.now(),
-                LocalDateTime.now(), List.of());
+        this(null, name, description, activityTag, validCover(coverVariant),
+                new Timestamps(LocalDateTime.now(), LocalDateTime.now()), List.of());
     }
 
     public Playlist(Long id, String name, String description, String activityTag, String coverVariant,
-                    LocalDateTime createdAt, LocalDateTime updatedAt, List<PlaylistTrack> tracks) {
+                    Timestamps timestamps, List<PlaylistTrack> tracks) {
         this.id = id;
         this.name = name;
         this.description = description;
         this.activityTag = activityTag;
         this.coverVariant = validCover(coverVariant);
-        this.createdAt = createdAt;
-        this.updatedAt = updatedAt;
+        this.createdAt = timestamps.createdAt();
+        this.updatedAt = timestamps.updatedAt();
         this.tracks = new ArrayList<>(tracks);
     }
 

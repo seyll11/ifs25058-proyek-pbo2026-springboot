@@ -22,7 +22,7 @@ public class PlayHistoryApiController {
 
     @PostMapping("/api/plays")
     @ResponseBody
-    public ResponseEntity<Void> record(@RequestParam String title,
+    public ResponseEntity<Void> recordPlay(@RequestParam String title,
                                        @RequestParam(required = false) String artist,
                                        @RequestParam(defaultValue = "audio") String kind,
                                        Authentication authentication) {
@@ -30,7 +30,7 @@ public class PlayHistoryApiController {
             return ResponseEntity.status(401).build();
         }
         try {
-            history.record(authentication.getName(), title, artist, kind);
+            history.recordPlay(authentication.getName(), title, artist, kind);
             return ResponseEntity.noContent().build();
         } catch (IllegalArgumentException exception) {
             return ResponseEntity.badRequest().build();

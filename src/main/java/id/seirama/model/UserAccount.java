@@ -18,26 +18,28 @@ public class UserAccount {
     private final LocalDateTime createdAt;
     private LocalDateTime lastLoginAt;
 
-    public UserAccount(String username, String passwordHash, String displayName, String email,
-                       UserRole role, boolean active, String avatarVariant,
-                       LocalDateTime createdAt, LocalDateTime lastLoginAt) {
-        this(null, username, passwordHash, displayName, email, role, active, avatarVariant,
-                createdAt, lastLoginAt);
+    public record Profile(String displayName, String email) { }
+
+    public record Access(UserRole role, boolean active, String avatarVariant) { }
+
+    public record Timeline(LocalDateTime createdAt, LocalDateTime lastLoginAt) { }
+
+    public UserAccount(String username, String passwordHash, Profile profile, Access access, Timeline activity) {
+        this(null, username, passwordHash, profile, access, activity);
     }
 
-    public UserAccount(Long id, String username, String passwordHash, String displayName, String email,
-                       UserRole role, boolean active, String avatarVariant,
-                       LocalDateTime createdAt, LocalDateTime lastLoginAt) {
+    public UserAccount(Long id, String username, String passwordHash, Profile profile, Access access,
+                       Timeline activity) {
         this.id = id;
         this.username = username;
         this.passwordHash = passwordHash;
-        this.displayName = displayName;
-        this.email = email;
-        this.role = role == null ? UserRole.USER : role;
-        this.active = active;
-        this.avatarVariant = avatarVariant == null ? "violet" : avatarVariant;
-        this.createdAt = createdAt == null ? LocalDateTime.now() : createdAt;
-        this.lastLoginAt = lastLoginAt;
+        this.displayName = profile.displayName();
+        this.email = profile.email();
+        this.role = access.role() == null ? UserRole.USER : access.role();
+        this.active = access.active();
+        this.avatarVariant = access.avatarVariant() == null ? "violet" : access.avatarVariant();
+        this.createdAt = activity.createdAt() == null ? LocalDateTime.now() : activity.createdAt();
+        this.lastLoginAt = activity.lastLoginAt();
     }
 
     public void updateProfile(String displayName, String email) {

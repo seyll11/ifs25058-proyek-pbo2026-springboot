@@ -30,6 +30,7 @@ import org.springframework.web.bind.annotation.*;
 import org.springframework.web.bind.support.SessionStatus;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
+import java.security.SecureRandom;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
@@ -38,12 +39,34 @@ import java.util.stream.Collectors;
 @Controller
 @SessionAttributes("generatedDraft")
 public class SeiramaController {
+    private static final String SONGS = "songs";
+    private static final String PLAYLISTS = "playlists";
+    private static final String ACTIVITIES = "activities";
+    private static final String ACTIVE_TAB = "activeTab";
+    private static final String SONG_FORM = "song-form";
+    private static final String NOTICE = "notice";
+    private static final String REDIRECT_SONGS = "redirect:/songs";
+    private static final String PLAYLIST_FORM = "playlist-form";
+    private static final String PLAYLIST = "playlist";
+    private static final String ERROR = "error";
+    private static final String REDIRECT_PLAYLISTS_PREFIX = "redirect:/playlists/";
+    private static final String TITLE = "title";
+    private static final String ARTIST = "artist";
+    private static final String JOURNAL = "journal";
+    private static final String JOURNAL_FORM = "journal-form";
+    private static final String REDIRECT_JOURNAL = "redirect:/journal";
+    private static final String INSIGHTS = "insights";
+    private static final String RECOMMEND = "recommend";
+    private static final String PROMPT = "prompt";
+    private static final String THEME = "theme";
+    private static final String SOUNDSCAPE_ERROR = "soundscapeError";
     private final MusicService music;
     private final MusicAiPort gemini;
     private final AudioSearchPort audio;
     private final ActivityRecommendationService recommendations;
     private final PlayHistoryService history;
     private final ObjectMapper objectMapper;
+    private final SecureRandom random = new SecureRandom();
 
     public SeiramaController(MusicService music, MusicAiPort gemini,
                               AudioSearchPort audio, ActivityRecommendationService recommendations,
@@ -65,16 +88,12 @@ public class SeiramaController {
                 .flatMap(entry -> recommendations.resolveActivity(entry.getActivityLabel()))
                 .orElse(null);
         List<Song> recommended = recommendations.recommend(currentActivity, songs, 6);
-        List<Playlist> popular = playlists.stream()
-                .sorted(Comparator.comparingInt((Playlist playlist) -> playlist.getTracks().size()).reversed()
-                        .thenComparing(Playlist::getUpdatedAt, Comparator.nullsLast(Comparator.reverseOrder())))
-                .limit(4)
-                .toList();
+        List<Playlist> popular = popularPlaylists(playlists);
         List<PlayEvent> recent = authentication == null || !authentication.isAuthenticated()
                 ? List.of() : history.recent(authentication.getName(), 6);
 
-        model.addAttribute("songs", songs);
-        model.addAttribute("playlists", playlists);
+        model.addAttribute(SONGS, songs);
+        model.addAttribute(PLAYLISTS, playlists);
         model.addAttribute("journals", journals);
         model.addAttribute("recommendedSongs", recommended);
         model.addAttribute("recommendationActivity", currentActivity);
@@ -84,8 +103,8 @@ public class SeiramaController {
         model.addAttribute("popularPlaylists", popular);
         model.addAttribute("recentPlays", recent);
         model.addAttribute("journalCount", journals.size());
-        model.addAttribute("activities", Activity.values());
-        model.addAttribute("activeTab", "home");
+        model.addAttribute(ACTIVITIES, Activity.values());
+        model.addAttribute(ACTIVE_TAB, "home");
         return "home";
     }
 
@@ -107,23 +126,19 @@ public class SeiramaController {
                 .map(Map.Entry::getKey)
                 .limit(8)
                 .toList();
-        List<Playlist> popular = playlists.stream()
-                .sorted(Comparator.comparingInt((Playlist playlist) -> playlist.getTracks().size()).reversed()
-                        .thenComparing(Playlist::getUpdatedAt, Comparator.nullsLast(Comparator.reverseOrder())))
-                .limit(4)
-                .toList();
+        List<Playlist> popular = popularPlaylists(playlists);
         List<PlayEvent> recent = authentication == null || !authentication.isAuthenticated()
                 ? List.of() : history.recent(authentication.getName(), 5);
 
-        model.addAttribute("songs", songs);
-        model.addAttribute("playlists", playlists);
+        model.addAttribute(SONGS, songs);
+        model.addAttribute(PLAYLISTS, playlists);
         model.addAttribute("newReleases", newReleases);
         model.addAttribute("featuredSong", newReleases.isEmpty() ? null : newReleases.get(0));
         model.addAttribute("trendingArtists", trendingArtists);
         model.addAttribute("popularPlaylists", popular);
         model.addAttribute("recommendedSongs", recommendations.recommend(null, songs, 6));
         model.addAttribute("recentPlays", recent);
-        model.addAttribute("activeTab", "discover");
+        model.addAttribute(ACTIVE_TAB, "discover");
         return "discover";
     }
 
@@ -140,42 +155,42 @@ public class SeiramaController {
                             || contains(song.getActivityNote(), needle))
                     .toList();
         }
-        model.addAttribute("songs", songs);
+        model.addAttribute(SONGS, songs);
         model.addAttribute("q", q == null ? "" : q);
         model.addAttribute("totalSongCount", allSongs.size());
         model.addAttribute("genres", allSongs.stream().map(Song::getGenre)
                 .filter(genre -> genre != null && !genre.isBlank())
                 .distinct().sorted(String.CASE_INSENSITIVE_ORDER).toList());
-        model.addAttribute("activeTab", "songs");
-        return "songs";
+        model.addAttribute(ACTIVE_TAB, SONGS);
+        return SONGS;
     }
 
     @GetMapping("/songs/new")
     public String newSong(Model model) {
         model.addAttribute("form", new SongForm());
-        model.addAttribute("activeTab", "songs");
-        return "song-form";
+        model.addAttribute(ACTIVE_TAB, SONGS);
+        return SONG_FORM;
     }
 
     @PostMapping("/songs")
     public String createSong(@Valid @ModelAttribute("form") SongForm form, BindingResult result,
                              Model model, RedirectAttributes redirect) {
         if (result.hasErrors()) {
-            model.addAttribute("activeTab", "songs");
-            return "song-form";
+            model.addAttribute(ACTIVE_TAB, SONGS);
+            return SONG_FORM;
         }
         music.saveSong(new Song(form.getTitle().trim(), form.getArtist().trim(), form.getGenre().trim(),
                 form.getReleaseYear(), clean(form.getActivityNote())));
-        redirect.addFlashAttribute("notice", "Lagu berhasil ditambahkan.");
-        return "redirect:/songs";
+        redirect.addFlashAttribute(NOTICE, "Lagu berhasil ditambahkan.");
+        return REDIRECT_SONGS;
     }
 
     @GetMapping("/songs/{id}/edit")
     public String editSong(@PathVariable long id, Model model) {
         model.addAttribute("form", new SongForm(music.song(id)));
         model.addAttribute("songId", id);
-        model.addAttribute("activeTab", "songs");
-        return "song-form";
+        model.addAttribute(ACTIVE_TAB, SONGS);
+        return SONG_FORM;
     }
 
     @PostMapping("/songs/{id}")
@@ -183,56 +198,56 @@ public class SeiramaController {
                              BindingResult result, Model model, RedirectAttributes redirect) {
         if (result.hasErrors()) {
             model.addAttribute("songId", id);
-            model.addAttribute("activeTab", "songs");
-            return "song-form";
+            model.addAttribute(ACTIVE_TAB, SONGS);
+            return SONG_FORM;
         }
         Song song = music.song(id);
         song.update(form.getTitle().trim(), form.getArtist().trim(), form.getGenre().trim(),
                 form.getReleaseYear(), clean(form.getActivityNote()));
         music.saveSong(song);
-        redirect.addFlashAttribute("notice", "Data lagu berhasil diperbarui.");
-        return "redirect:/songs";
+        redirect.addFlashAttribute(NOTICE, "Data lagu berhasil diperbarui.");
+        return REDIRECT_SONGS;
     }
 
     @PostMapping("/songs/{id}/delete")
     public String deleteSong(@PathVariable long id, RedirectAttributes redirect) {
         music.deleteSong(id);
-        redirect.addFlashAttribute("notice", "Lagu berhasil dihapus.");
-        return "redirect:/songs";
+        redirect.addFlashAttribute(NOTICE, "Lagu berhasil dihapus.");
+        return REDIRECT_SONGS;
     }
 
     @GetMapping("/playlists")
     public String playlists(Model model) {
-        model.addAttribute("playlists", music.playlists());
-        model.addAttribute("activeTab", "playlists");
-        return "playlists";
+        model.addAttribute(PLAYLISTS, music.playlists());
+        model.addAttribute(ACTIVE_TAB, PLAYLISTS);
+        return PLAYLISTS;
     }
 
     @GetMapping("/playlists/new")
     public String newPlaylist(Model model) {
         model.addAttribute("form", new PlaylistForm());
-        model.addAttribute("activeTab", "playlists");
-        return "playlist-form";
+        model.addAttribute(ACTIVE_TAB, PLAYLISTS);
+        return PLAYLIST_FORM;
     }
 
     @PostMapping("/playlists")
     public String createPlaylist(@Valid @ModelAttribute("form") PlaylistForm form, BindingResult result,
                                  Model model, RedirectAttributes redirect) {
         if (result.hasErrors()) {
-            model.addAttribute("activeTab", "playlists");
-            return "playlist-form";
+            model.addAttribute(ACTIVE_TAB, PLAYLISTS);
+            return PLAYLIST_FORM;
         }
         music.savePlaylist(new Playlist(form.getName().trim(), clean(form.getDescription()),
                 clean(form.getActivityTag()), Playlist.validCover(form.getCoverVariant())));
-        redirect.addFlashAttribute("notice", "Playlist berhasil dibuat.");
+        redirect.addFlashAttribute(NOTICE, "Playlist berhasil dibuat.");
         return "redirect:/playlists";
     }
 
     @GetMapping("/playlists/{id}")
     public String playlistDetail(@PathVariable long id, Model model) {
-        model.addAttribute("playlist", music.playlist(id));
-        model.addAttribute("songs", music.songs());
-        model.addAttribute("activeTab", "playlists");
+        model.addAttribute(PLAYLIST, music.playlist(id));
+        model.addAttribute(SONGS, music.songs());
+        model.addAttribute(ACTIVE_TAB, PLAYLISTS);
         return "playlist-detail";
     }
 
@@ -240,13 +255,13 @@ public class SeiramaController {
     public String shufflePlaylist(@PathVariable long id, RedirectAttributes redirect) {
         Playlist playlist = music.playlist(id);
         if (playlist.getTracks().isEmpty()) {
-            redirect.addFlashAttribute("error", "Playlist ini belum punya lagu untuk diputar.");
-            return "redirect:/playlists/" + id;
+            redirect.addFlashAttribute(ERROR, "Playlist ini belum punya lagu untuk diputar.");
+            return REDIRECT_PLAYLISTS_PREFIX + id;
         }
-        int index = (int) (Math.random() * playlist.getTracks().size());
+        int index = random.nextInt(playlist.getTracks().size());
         Song song = playlist.getTracks().get(index).getSong();
-        redirect.addAttribute("title", song.getTitle());
-        redirect.addAttribute("artist", song.getArtist());
+        redirect.addAttribute(TITLE, song.getTitle());
+        redirect.addAttribute(ARTIST, song.getArtist());
         return "redirect:/audio";
     }
 
@@ -254,8 +269,8 @@ public class SeiramaController {
     public String editPlaylist(@PathVariable long id, Model model) {
         model.addAttribute("form", new PlaylistForm(music.playlist(id)));
         model.addAttribute("playlistId", id);
-        model.addAttribute("activeTab", "playlists");
-        return "playlist-form";
+        model.addAttribute(ACTIVE_TAB, PLAYLISTS);
+        return PLAYLIST_FORM;
     }
 
     @PostMapping("/playlists/{id}")
@@ -263,36 +278,36 @@ public class SeiramaController {
                                  BindingResult result, Model model, RedirectAttributes redirect) {
         if (result.hasErrors()) {
             model.addAttribute("playlistId", id);
-            model.addAttribute("activeTab", "playlists");
-            return "playlist-form";
+            model.addAttribute(ACTIVE_TAB, PLAYLISTS);
+            return PLAYLIST_FORM;
         }
         Playlist playlist = music.playlist(id);
         playlist.update(form.getName().trim(), clean(form.getDescription()), clean(form.getActivityTag()),
                 Playlist.validCover(form.getCoverVariant()));
         music.savePlaylist(playlist);
-        redirect.addFlashAttribute("notice", "Playlist berhasil diperbarui.");
-        return "redirect:/playlists/" + id;
+        redirect.addFlashAttribute(NOTICE, "Playlist berhasil diperbarui.");
+        return REDIRECT_PLAYLISTS_PREFIX + id;
     }
 
     @PostMapping("/playlists/{id}/delete")
     public String deletePlaylist(@PathVariable long id, RedirectAttributes redirect) {
         music.deletePlaylist(id);
-        redirect.addFlashAttribute("notice", "Playlist berhasil dihapus.");
+        redirect.addFlashAttribute(NOTICE, "Playlist berhasil dihapus.");
         return "redirect:/playlists";
     }
 
     @PostMapping("/playlists/{id}/tracks")
     public String addTrack(@PathVariable long id, @RequestParam long songId, RedirectAttributes redirect) {
         music.addSong(id, songId);
-        redirect.addFlashAttribute("notice", "Lagu ditambahkan ke playlist.");
-        return "redirect:/playlists/" + id;
+        redirect.addFlashAttribute(NOTICE, "Lagu ditambahkan ke playlist.");
+        return REDIRECT_PLAYLISTS_PREFIX + id;
     }
 
     @PostMapping("/playlists/{id}/tracks/{songId}/remove")
     public String removeTrack(@PathVariable long id, @PathVariable long songId, RedirectAttributes redirect) {
         music.removeSong(id, songId);
-        redirect.addFlashAttribute("notice", "Lagu dihapus dari playlist.");
-        return "redirect:/playlists/" + id;
+        redirect.addFlashAttribute(NOTICE, "Lagu dihapus dari playlist.");
+        return REDIRECT_PLAYLISTS_PREFIX + id;
     }
 
     @PostMapping("/playlists/{id}/tracks/{songId}/move/{direction}")
@@ -302,22 +317,22 @@ public class SeiramaController {
             throw new IllegalArgumentException("Arah pemindahan tidak valid.");
         }
         music.moveSong(id, songId, "up".equals(direction) ? -1 : 1);
-        return "redirect:/playlists/" + id;
+        return REDIRECT_PLAYLISTS_PREFIX + id;
     }
 
     @GetMapping("/journal")
     public String journal(Model model) {
         model.addAttribute("journals", music.journals());
-        model.addAttribute("activeTab", "journal");
-        return "journal";
+        model.addAttribute(ACTIVE_TAB, JOURNAL);
+        return JOURNAL;
     }
 
     @GetMapping("/journal/new")
     public String newJournal(Model model) {
         addJournalFormOptions(model);
         model.addAttribute("form", new JournalForm());
-        model.addAttribute("activeTab", "journal");
-        return "journal-form";
+        model.addAttribute(ACTIVE_TAB, JOURNAL);
+        return JOURNAL_FORM;
     }
 
     @PostMapping("/journal")
@@ -325,13 +340,13 @@ public class SeiramaController {
                                 Model model, RedirectAttributes redirect) {
         if (result.hasErrors()) {
             addJournalFormOptions(model);
-            model.addAttribute("activeTab", "journal");
-            return "journal-form";
+            model.addAttribute(ACTIVE_TAB, JOURNAL);
+            return JOURNAL_FORM;
         }
         music.saveJournal(new ActivityJournal(form.getActivityLabel().trim(), form.getEnergyLevel(), form.getNote().trim(),
                 linkedSong(form.getLinkedSongId()), form.getEntryDate()));
-        redirect.addFlashAttribute("notice", "Jejak aktivitas berhasil disimpan.");
-        return "redirect:/journal";
+        redirect.addFlashAttribute(NOTICE, "Jejak aktivitas berhasil disimpan.");
+        return REDIRECT_JOURNAL;
     }
 
     @GetMapping("/journal/{id}/edit")
@@ -339,8 +354,8 @@ public class SeiramaController {
         addJournalFormOptions(model);
         model.addAttribute("form", new JournalForm(music.journal(id)));
         model.addAttribute("journalId", id);
-        model.addAttribute("activeTab", "journal");
-        return "journal-form";
+        model.addAttribute(ACTIVE_TAB, JOURNAL);
+        return JOURNAL_FORM;
     }
 
     @PostMapping("/journal/{id}")
@@ -349,29 +364,29 @@ public class SeiramaController {
         if (result.hasErrors()) {
             addJournalFormOptions(model);
             model.addAttribute("journalId", id);
-            model.addAttribute("activeTab", "journal");
-            return "journal-form";
+            model.addAttribute(ACTIVE_TAB, JOURNAL);
+            return JOURNAL_FORM;
         }
         ActivityJournal journal = music.journal(id);
         journal.update(form.getActivityLabel().trim(), form.getEnergyLevel(), form.getNote().trim(),
                 linkedSong(form.getLinkedSongId()), form.getEntryDate());
         music.saveJournal(journal);
-        redirect.addFlashAttribute("notice", "Jejak aktivitas berhasil diperbarui.");
-        return "redirect:/journal";
+        redirect.addFlashAttribute(NOTICE, "Jejak aktivitas berhasil diperbarui.");
+        return REDIRECT_JOURNAL;
     }
 
     @PostMapping("/journal/{id}/delete")
     public String deleteJournal(@PathVariable long id, RedirectAttributes redirect) {
         music.deleteJournal(id);
-        redirect.addFlashAttribute("notice", "Entri jurnal berhasil dihapus.");
-        return "redirect:/journal";
+        redirect.addFlashAttribute(NOTICE, "Entri jurnal berhasil dihapus.");
+        return REDIRECT_JOURNAL;
     }
 
     @GetMapping("/insights")
     public String insights(Model model) {
-        model.addAttribute("insights", music.insights());
-        model.addAttribute("activeTab", "insights");
-        return "insights";
+        model.addAttribute(INSIGHTS, music.insights());
+        model.addAttribute(ACTIVE_TAB, INSIGHTS);
+        return INSIGHTS;
     }
 
     @GetMapping("/recent")
@@ -380,56 +395,56 @@ public class SeiramaController {
         List<PlayEvent> plays = username.isBlank() ? List.of() : history.recent(username, 40);
         model.addAttribute("plays", plays);
         model.addAttribute("playCount", username.isBlank() ? 0 : history.countForUser(username));
-        model.addAttribute("activeTab", "recent");
+        model.addAttribute(ACTIVE_TAB, "recent");
         return "recent";
     }
 
     @GetMapping("/ai")
     public String aiPage(@RequestParam(required = false) String activity, Model model) {
         Activity activityPreset = resolveActivity(activity);
-        model.addAttribute("activeTab", "ai");
-        model.addAttribute("mode", "recommend");
+        model.addAttribute(ACTIVE_TAB, "ai");
+        model.addAttribute("mode", RECOMMEND);
         model.addAttribute("activity", activityPreset == null ? "" : activityPreset.getSlug());
         model.addAttribute("activityPreset", activityPreset);
-        model.addAttribute("prompt", activityPreset == null ? "" : activityPreset.getPrompt());
-        model.addAttribute("activities", Activity.values());
+        model.addAttribute(PROMPT, activityPreset == null ? "" : activityPreset.getPrompt());
+        model.addAttribute(ACTIVITIES, Activity.values());
         return "ai";
     }
 
     @PostMapping("/ai")
     public String askAi(@RequestParam String mode, @RequestParam String prompt, Model model) {
-        model.addAttribute("activeTab", "ai");
+        model.addAttribute(ACTIVE_TAB, "ai");
         model.addAttribute("mode", mode);
-        model.addAttribute("prompt", prompt);
-        model.addAttribute("activities", Activity.values());
+        model.addAttribute(PROMPT, prompt);
+        model.addAttribute(ACTIVITIES, Activity.values());
         model.addAttribute("activityPreset", recommendations.resolveActivity(prompt).orElse(null));
         model.addAttribute("activity", recommendations.resolveActivity(prompt).map(Activity::getSlug).orElse(""));
-        if (!List.of("recommend", "playlist", "theme").contains(mode)) {
-            model.addAttribute("error", "Mode AI tidak dikenal.");
+        if (!List.of(RECOMMEND, PLAYLIST, THEME).contains(mode)) {
+            model.addAttribute(ERROR, "Mode AI tidak dikenal.");
             return "ai";
         }
         if (prompt.isBlank()) {
-            model.addAttribute("error", "Tulis permintaan atau aktivitas terlebih dahulu.");
+            model.addAttribute(ERROR, "Tulis permintaan atau aktivitas terlebih dahulu.");
             return "ai";
         }
-        if ("playlist".equals(mode)) {
+        if (PLAYLIST.equals(mode)) {
             try {
                 GeneratedPlaylistDraft draft = gemini.generatePlaylistDraft(prompt.trim(), 6, music.songs());
                 model.addAttribute("generatedDraft", draft);
                 model.addAttribute("draft", draft);
             } catch (IllegalStateException exception) {
-                model.addAttribute("error", exception.getMessage());
+                model.addAttribute(ERROR, exception.getMessage());
             } catch (RestClientException exception) {
-                model.addAttribute("error", geminiError(exception));
+                model.addAttribute(ERROR, geminiError(exception));
             }
             return "ai";
         }
         try {
-            model.addAttribute("answer", gemini.answer("recommend", prompt.trim(), music.songs()));
+            model.addAttribute("answer", gemini.answer(RECOMMEND, prompt.trim(), music.songs()));
         } catch (IllegalStateException exception) {
-            model.addAttribute("error", exception.getMessage());
+            model.addAttribute(ERROR, exception.getMessage());
         } catch (RestClientException exception) {
-            model.addAttribute("error", geminiError(exception));
+            model.addAttribute(ERROR, geminiError(exception));
         }
         return "ai";
     }
@@ -443,18 +458,18 @@ public class SeiramaController {
         }
         Playlist saved = music.saveGeneratedPlaylist(draft);
         sessionStatus.setComplete();
-        redirect.addFlashAttribute("notice", "Playlist hasil kurasi AI berhasil disimpan.");
-        return "redirect:/playlists/" + saved.getId();
+        redirect.addFlashAttribute(NOTICE, "Playlist hasil kurasi AI berhasil disimpan.");
+        return REDIRECT_PLAYLISTS_PREFIX + saved.getId();
     }
 
     @PostMapping("/ai/soundscape")
     public String composeSoundscape(@RequestParam String prompt, Model model) {
-        model.addAttribute("activeTab", "ai");
-        model.addAttribute("mode", "recommend");
-        model.addAttribute("prompt", "");
-        model.addAttribute("activities", Activity.values());
+        model.addAttribute(ACTIVE_TAB, "ai");
+        model.addAttribute("mode", RECOMMEND);
+        model.addAttribute(PROMPT, "");
+        model.addAttribute(ACTIVITIES, Activity.values());
         if (prompt.isBlank()) {
-            model.addAttribute("soundscapeError", "Masukkan aktivitas untuk membuat soundscape.");
+            model.addAttribute(SOUNDSCAPE_ERROR, "Masukkan aktivitas untuk membuat soundscape.");
             return "ai";
         }
         try {
@@ -462,9 +477,9 @@ public class SeiramaController {
             model.addAttribute("soundscapeBlueprint", blueprint);
             model.addAttribute("soundscapeJson", objectMapper.writeValueAsString(blueprint));
         } catch (IllegalStateException exception) {
-            model.addAttribute("soundscapeError", exception.getMessage());
+            model.addAttribute(SOUNDSCAPE_ERROR, exception.getMessage());
         } catch (RestClientException exception) {
-            model.addAttribute("soundscapeError", geminiError(exception));
+            model.addAttribute(SOUNDSCAPE_ERROR, geminiError(exception));
         } catch (JsonProcessingException exception) {
             throw new IllegalStateException("Gagal menyiapkan soundscape untuk pemutar.", exception);
         }
@@ -473,19 +488,19 @@ public class SeiramaController {
 
     @GetMapping("/theme")
     public String themePage(Model model) {
-        model.addAttribute("activeTab", "theme");
-        model.addAttribute("mode", "theme");
-        model.addAttribute("prompt", "");
-        return "theme";
+        model.addAttribute(ACTIVE_TAB, THEME);
+        model.addAttribute("mode", THEME);
+        model.addAttribute(PROMPT, "");
+        return THEME;
     }
 
     @GetMapping("/audio")
     public String audioPage(@RequestParam(required = false) String title,
                             @RequestParam(required = false) String artist, Model model) {
-        model.addAttribute("activeTab", "audio");
-        model.addAttribute("songs", music.songs());
-        model.addAttribute("title", title);
-        model.addAttribute("artist", artist);
+        model.addAttribute(ACTIVE_TAB, "audio");
+        model.addAttribute(SONGS, music.songs());
+        model.addAttribute(TITLE, title);
+        model.addAttribute(ARTIST, artist);
         if (title != null && !title.isBlank()) {
             try {
                 model.addAttribute("preview", audio.findPreview(title.trim(), artist == null ? "" : artist.trim()));
@@ -509,29 +524,37 @@ public class SeiramaController {
                                @RequestParam(required = false) String genre, Model model) {
         String prompt = "Jelaskan tema lagu \"" + title.trim() + "\" oleh " + artist.trim()
                 + (genre == null || genre.isBlank() ? "" : " dengan genre " + genre.trim()) + ".";
-        model.addAttribute("activeTab", "theme");
-        model.addAttribute("title", title);
-        model.addAttribute("artist", artist);
+        model.addAttribute(ACTIVE_TAB, THEME);
+        model.addAttribute(TITLE, title);
+        model.addAttribute(ARTIST, artist);
         model.addAttribute("genre", genre);
         if (title.isBlank() || artist.isBlank()) {
-            model.addAttribute("error", "Judul lagu dan nama artis wajib diisi.");
+            model.addAttribute(ERROR, "Judul lagu dan nama artis wajib diisi.");
         } else {
             try {
-                model.addAttribute("answer", gemini.answer("theme", prompt, music.songs()));
+                model.addAttribute("answer", gemini.answer(THEME, prompt, music.songs()));
             } catch (IllegalStateException exception) {
-                model.addAttribute("error", exception.getMessage());
+                model.addAttribute(ERROR, exception.getMessage());
             } catch (RestClientException exception) {
-                model.addAttribute("error", geminiError(exception));
+                model.addAttribute(ERROR, geminiError(exception));
             }
         }
-        return "theme";
+        return THEME;
     }
 
     @ExceptionHandler(DomainNotFoundException.class)
     public String notFound(DomainNotFoundException exception, Model model) {
         model.addAttribute("message", exception.getMessage());
-        model.addAttribute("activeTab", "");
+        model.addAttribute(ACTIVE_TAB, "");
         return "not-found";
+    }
+
+    private List<Playlist> popularPlaylists(List<Playlist> playlists) {
+        return playlists.stream()
+                .sorted(Comparator.comparingInt((Playlist playlist) -> playlist.getTracks().size()).reversed()
+                        .thenComparing(Playlist::getUpdatedAt, Comparator.nullsLast(Comparator.reverseOrder())))
+                .limit(4)
+                .toList();
     }
 
     private Song linkedSong(Long id) {
@@ -574,7 +597,7 @@ public class SeiramaController {
     }
 
     private void addJournalFormOptions(Model model) {
-        model.addAttribute("songs", music.songs());
+        model.addAttribute(SONGS, music.songs());
     }
 
     private String clean(String value) {

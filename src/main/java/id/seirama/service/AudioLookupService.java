@@ -20,10 +20,14 @@ import java.util.regex.Pattern;
 
 @Service
 public class AudioLookupService implements AudioSearchPort {
+    private static final String HTTPS = "https";
+    private static final String SNIPPET = "snippet";
+    private static final String YOUTUBE = "YouTube";
     private static final String USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
             + "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36";
     private static final Pattern INITIAL_DATA = Pattern.compile(
-            "var ytInitialData\\s*=\\s*(\\{.*?});</script>", Pattern.DOTALL);
+            "var ytInitialData\\s*=\\s*(?=\\{)");
+    private static final String DATA_END = "};</script>";
 
     private final RestClient restClient;
     private final ObjectMapper objectMapper;
@@ -40,7 +44,7 @@ public class AudioLookupService implements AudioSearchPort {
     @Override
     public Preview findPreview(String title, String artist) {
         JsonNode response = restClient.get()
-                .uri(uri -> uri.scheme("https").host("itunes.apple.com").path("/search")
+                .uri(uri -> uri.scheme(HTTPS).host("itunes.apple.com").path("/search")
                         .queryParam("term", (title + " " + artist).trim())
                         .queryParam("media", "music").queryParam("entity", "song")
                         .queryParam("limit", 6).build())
@@ -70,17 +74,7 @@ public class AudioLookupService implements AudioSearchPort {
     public VideoSearch findVideos(String title, String artist) {
         String searchTerm = (title + " " + artist + " official audio").trim();
         try {
-            List<Video> videos;
-            if (youtubeApiKey == null || youtubeApiKey.isBlank()) {
-                videos = searchPublicYouTube(searchTerm);
-            } else {
-                try {
-                    videos = searchYouTubeDataApi(searchTerm);
-                } catch (org.springframework.web.client.RestClientException exception) {
-                    videos = searchPublicYouTube(searchTerm);
-                }
-                if (videos.isEmpty()) videos = searchPublicYouTube(searchTerm);
-            }
+            List<Video> videos = searchVideos(searchTerm);
             return new VideoSearch(videos,
                     videos.isEmpty() ? "Video tidak tersedia untuk diputar saat ini. Coba lagi nanti." : null);
         } catch (com.fasterxml.jackson.core.JsonProcessingException exception) {
@@ -89,10 +83,24 @@ public class AudioLookupService implements AudioSearchPort {
         }
     }
 
+    private List<Video> searchVideos(String searchTerm)
+            throws com.fasterxml.jackson.core.JsonProcessingException {
+        if (youtubeApiKey == null || youtubeApiKey.isBlank()) {
+            return searchPublicYouTube(searchTerm);
+        }
+        List<Video> videos;
+        try {
+            videos = searchYouTubeDataApi(searchTerm);
+        } catch (org.springframework.web.client.RestClientException exception) {
+            return searchPublicYouTube(searchTerm);
+        }
+        return videos.isEmpty() ? searchPublicYouTube(searchTerm) : videos;
+    }
+
     private List<Video> searchYouTubeDataApi(String searchTerm) {
         JsonNode response = restClient.get()
-                .uri(uri -> uri.scheme("https").host("www.googleapis.com").path("/youtube/v3/search")
-                        .queryParam("part", "snippet").queryParam("type", "video")
+                .uri(uri -> uri.scheme(HTTPS).host("www.googleapis.com").path("/youtube/v3/search")
+                        .queryParam("part", SNIPPET).queryParam("type", "video")
                         .queryParam("videoEmbeddable", true).queryParam("videoCategoryId", "10")
                         .queryParam("maxResults", 5).queryParam("q", searchTerm)
                         .queryParam("key", youtubeApiKey).build())
@@ -103,8 +111,8 @@ public class AudioLookupService implements AudioSearchPort {
             items.forEach(item -> {
                 String videoId = item.path("id").path("videoId").asText("");
                 if (isValidVideoId(videoId)) {
-                    videos.add(new Video(videoId, item.path("snippet").path("title").asText("YouTube"),
-                            item.path("snippet").path("channelTitle").asText("YouTube")));
+                    videos.add(new Video(videoId, item.path(SNIPPET).path("title").asText(YOUTUBE),
+                            item.path(SNIPPET).path("channelTitle").asText(YOUTUBE)));
                 }
             });
         }
@@ -114,7 +122,7 @@ public class AudioLookupService implements AudioSearchPort {
     private List<Video> searchPublicYouTube(String searchTerm)
             throws com.fasterxml.jackson.core.JsonProcessingException {
         String html = restClient.get()
-                .uri(uri -> uri.scheme("https").host("www.youtube.com").path("/results")
+                .uri(uri -> uri.scheme(HTTPS).host("www.youtube.com").path("/results")
                         .queryParam("search_query", searchTerm).build())
                 .header(HttpHeaders.USER_AGENT, USER_AGENT)
                 .header(HttpHeaders.ACCEPT_LANGUAGE, "id-ID,id;q=0.9,en-US;q=0.8,en;q=0.7")
@@ -127,7 +135,9 @@ public class AudioLookupService implements AudioSearchPort {
         if (html == null) return List.of();
         Matcher matcher = INITIAL_DATA.matcher(html);
         if (!matcher.find()) return List.of();
-        JsonNode data = objectMapper.readTree(matcher.group(1));
+        int end = html.indexOf(DATA_END, matcher.end());
+        if (end < 0) return List.of();
+        JsonNode data = objectMapper.readTree(html.substring(matcher.end(), end + 1));
         List<Video> videos = new ArrayList<>();
         collectVideos(data, videos, new HashSet<>());
         return List.copyOf(videos);
@@ -147,8 +157,8 @@ public class AudioLookupService implements AudioSearchPort {
             String title = textFromRuns(renderer.path("title"));
             String channel = textFromRuns(renderer.path("ownerText"));
             if (channel.isBlank()) channel = textFromRuns(renderer.path("longBylineText"));
-            videos.add(new Video(videoId, title.isBlank() ? "YouTube" : title,
-                    channel.isBlank() ? "YouTube" : channel));
+            videos.add(new Video(videoId, title.isBlank() ? YOUTUBE : title,
+                    channel.isBlank() ? YOUTUBE : channel));
             return;
         }
         node.elements().forEachRemaining(child -> collectVideos(child, videos, seen));

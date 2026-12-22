@@ -22,6 +22,9 @@ import java.util.Optional;
 
 @Repository
 public class JpaMusicPersistenceAdapter implements MusicPersistencePort {
+    private static final String MSG_LAGU_TIDAK_DITEMUKAN = "Lagu tidak ditemukan.";
+    private static final String MSG_PLAYLIST_TIDAK_DITEMUKAN = "Playlist tidak ditemukan.";
+    private static final String MSG_ENTRI_JURNAL_TIDAK = "Entri jurnal tidak ditemukan.";
     private final SongRepository songs;
     private final PlaylistRepository playlists;
     private final PlaylistTrackRepository tracks;
@@ -59,7 +62,7 @@ public class JpaMusicPersistenceAdapter implements MusicPersistencePort {
     public Song saveSong(Song song) {
         SongEntity entity = song.getId() == null
                 ? SongEntity.create()
-                : songs.findById(song.getId()).orElseThrow(() -> new DomainNotFoundException("Lagu tidak ditemukan."));
+                : songs.findById(song.getId()).orElseThrow(() -> new DomainNotFoundException(MSG_LAGU_TIDAK_DITEMUKAN));
         entity.update(song.getTitle(), song.getArtist(), song.getGenre(), song.getReleaseYear(), song.getActivityNote());
         return toDomain(songs.save(entity));
     }
@@ -67,7 +70,7 @@ public class JpaMusicPersistenceAdapter implements MusicPersistencePort {
     @Override
     public void deleteSong(Song song) {
         SongEntity entity = songs.findById(song.getId())
-                .orElseThrow(() -> new DomainNotFoundException("Lagu tidak ditemukan."));
+                .orElseThrow(() -> new DomainNotFoundException(MSG_LAGU_TIDAK_DITEMUKAN));
         songs.delete(entity);
     }
 
@@ -92,7 +95,7 @@ public class JpaMusicPersistenceAdapter implements MusicPersistencePort {
         PlaylistEntity entity = playlist.getId() == null
                 ? PlaylistEntity.create()
                 : playlists.findWithTracksById(playlist.getId())
-                    .orElseThrow(() -> new DomainNotFoundException("Playlist tidak ditemukan."));
+                    .orElseThrow(() -> new DomainNotFoundException(MSG_PLAYLIST_TIDAK_DITEMUKAN));
         entity.update(playlist.getName(), playlist.getDescription(), playlist.getActivityTag(),
                 playlist.getCoverVariant());
         return toDomain(playlists.save(entity), true);
@@ -101,14 +104,14 @@ public class JpaMusicPersistenceAdapter implements MusicPersistencePort {
     @Override
     public void deletePlaylist(Playlist playlist) {
         PlaylistEntity entity = playlists.findById(playlist.getId())
-                .orElseThrow(() -> new DomainNotFoundException("Playlist tidak ditemukan."));
+                .orElseThrow(() -> new DomainNotFoundException(MSG_PLAYLIST_TIDAK_DITEMUKAN));
         playlists.delete(entity);
     }
 
     @Override
     public List<PlaylistTrack> findTracksByPlaylist(Playlist playlist) {
         PlaylistEntity entity = playlists.findById(playlist.getId())
-                .orElseThrow(() -> new DomainNotFoundException("Playlist tidak ditemukan."));
+                .orElseThrow(() -> new DomainNotFoundException(MSG_PLAYLIST_TIDAK_DITEMUKAN));
         return tracks.findAllByPlaylistOrderByPositionAscIdAsc(entity).stream()
                 .map(track -> toDomain(track, playlist.getId())).toList();
     }
@@ -116,9 +119,9 @@ public class JpaMusicPersistenceAdapter implements MusicPersistencePort {
     @Override
     public boolean hasTrack(Playlist playlist, Song song) {
         PlaylistEntity playlistEntity = playlists.findById(playlist.getId())
-                .orElseThrow(() -> new DomainNotFoundException("Playlist tidak ditemukan."));
+                .orElseThrow(() -> new DomainNotFoundException(MSG_PLAYLIST_TIDAK_DITEMUKAN));
         SongEntity songEntity = songs.findById(song.getId())
-                .orElseThrow(() -> new DomainNotFoundException("Lagu tidak ditemukan."));
+                .orElseThrow(() -> new DomainNotFoundException(MSG_LAGU_TIDAK_DITEMUKAN));
         return tracks.findByPlaylistAndSong(playlistEntity, songEntity).isPresent();
     }
 
@@ -187,7 +190,7 @@ public class JpaMusicPersistenceAdapter implements MusicPersistencePort {
         ActivityJournalEntity entity = journal.getId() == null
                 ? ActivityJournalEntity.create()
                 : journals.findById(journal.getId())
-                    .orElseThrow(() -> new DomainNotFoundException("Entri jurnal tidak ditemukan."));
+                    .orElseThrow(() -> new DomainNotFoundException(MSG_ENTRI_JURNAL_TIDAK));
         SongEntity linkedSong = journal.getLinkedSong() == null
                 ? null : requireSong(journal.getLinkedSong().getId());
         entity.update(journal.getActivityLabel(), journal.getEnergyLevel(), journal.getNote(),
@@ -202,7 +205,7 @@ public class JpaMusicPersistenceAdapter implements MusicPersistencePort {
             ActivityJournalEntity entity = journal.getId() == null
                     ? ActivityJournalEntity.create()
                     : journals.findById(journal.getId()).orElseThrow(
-                            () -> new DomainNotFoundException("Entri jurnal tidak ditemukan."));
+                            () -> new DomainNotFoundException(MSG_ENTRI_JURNAL_TIDAK));
             SongEntity linkedSong = journal.getLinkedSong() == null
                     ? null : requireSong(journal.getLinkedSong().getId());
             entity.update(journal.getActivityLabel(), journal.getEnergyLevel(), journal.getNote(),
@@ -215,18 +218,18 @@ public class JpaMusicPersistenceAdapter implements MusicPersistencePort {
     @Override
     public void deleteJournal(ActivityJournal journal) {
         ActivityJournalEntity entity = journals.findById(journal.getId())
-                .orElseThrow(() -> new DomainNotFoundException("Entri jurnal tidak ditemukan."));
+                .orElseThrow(() -> new DomainNotFoundException(MSG_ENTRI_JURNAL_TIDAK));
         journals.delete(entity);
     }
 
     private PlaylistEntity requirePlaylist(Long id) {
         return playlists.findById(id)
-                .orElseThrow(() -> new DomainNotFoundException("Playlist tidak ditemukan."));
+                .orElseThrow(() -> new DomainNotFoundException(MSG_PLAYLIST_TIDAK_DITEMUKAN));
     }
 
     private SongEntity requireSong(Long id) {
         return songs.findById(id)
-                .orElseThrow(() -> new DomainNotFoundException("Lagu tidak ditemukan."));
+                .orElseThrow(() -> new DomainNotFoundException(MSG_LAGU_TIDAK_DITEMUKAN));
     }
 
     private Song toDomain(SongEntity entity) {
@@ -238,8 +241,13 @@ public class JpaMusicPersistenceAdapter implements MusicPersistencePort {
         List<PlaylistTrack> domainTracks = includeTracks
                 ? entity.getTracks().stream().map(track -> toDomain(track, entity.getId())).toList()
                 : List.of();
-        return new Playlist(entity.getId(), entity.getName(), entity.getDescription(), entity.getActivityTag(),
-                entity.getCoverVariant(), entity.getCreatedAt(), entity.getUpdatedAt(), domainTracks);
+        return new Playlist(entity.getId(),
+                entity.getName(),
+                entity.getDescription(),
+                entity.getActivityTag(),
+                entity.getCoverVariant(),
+                new id.seirama.model.Timestamps(entity.getCreatedAt(), entity.getUpdatedAt()),
+                domainTracks);
     }
 
     private PlaylistTrack toDomain(PlaylistTrackEntity entity, Long playlistId) {
@@ -248,8 +256,12 @@ public class JpaMusicPersistenceAdapter implements MusicPersistencePort {
     }
 
     private ActivityJournal toDomain(ActivityJournalEntity entity) {
-        return new ActivityJournal(entity.getId(), entity.getActivityLabel(), entity.getEnergyLevel(), entity.getNote(),
-                entity.getLinkedSong() == null ? null : toDomain(entity.getLinkedSong()), entity.getEntryDate(),
-                entity.getCreatedAt(), entity.getUpdatedAt());
+        return new ActivityJournal(entity.getId(),
+                entity.getActivityLabel(),
+                entity.getEnergyLevel(),
+                entity.getNote(),
+                entity.getLinkedSong() == null ? null : toDomain(entity.getLinkedSong()),
+                entity.getEntryDate(),
+                new id.seirama.model.Timestamps(entity.getCreatedAt(), entity.getUpdatedAt()));
     }
 }

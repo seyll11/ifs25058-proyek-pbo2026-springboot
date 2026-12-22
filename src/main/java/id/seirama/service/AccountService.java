@@ -66,8 +66,11 @@ public class AccountService {
         if (safeDisplayName == null) {
             safeDisplayName = normalized;
         }
-        UserAccount account = new UserAccount(normalized, passwordEncoder.encode(password), safeDisplayName,
-                clean(email, 160), role, true, avatarFor(normalized), LocalDateTime.now(), null);
+        UserAccount account = new UserAccount(normalized,
+                passwordEncoder.encode(password),
+                new UserAccount.Profile(safeDisplayName, clean(email, 160)),
+                new UserAccount.Access(role, true, avatarFor(normalized)),
+                new UserAccount.Timeline(LocalDateTime.now(), null));
         return accounts.save(account);
     }
 

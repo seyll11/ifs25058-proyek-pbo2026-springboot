@@ -86,8 +86,11 @@ public class JpaAccountPersistenceAdapter implements AccountPersistencePort {
     }
 
     private UserAccount toDomain(UserEntity entity) {
-        return new UserAccount(entity.getId(), entity.getUsername(), entity.getPasswordHash(),
-                entity.getDisplayName(), entity.getEmail(), entity.getRole(), entity.isActive(),
-                entity.getAvatarVariant(), entity.getCreatedAt(), entity.getLastLoginAt());
+        return new UserAccount(entity.getId(),
+                entity.getUsername(),
+                entity.getPasswordHash(),
+                new UserAccount.Profile(entity.getDisplayName(), entity.getEmail()),
+                new UserAccount.Access(entity.getRole(), entity.isActive(), entity.getAvatarVariant()),
+                new UserAccount.Timeline(entity.getCreatedAt(), entity.getLastLoginAt()));
     }
 }

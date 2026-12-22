@@ -17,6 +17,9 @@ import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
 @Controller
 public class ProfileController {
+    private static final String PROFILE_FORM = "profileForm";
+    private static final String PASSWORD_FORM = "passwordForm";
+    private static final String PROFILE = "profile";
     private final AccountService accounts;
     private final PlayHistoryService history;
 
@@ -28,24 +31,24 @@ public class ProfileController {
     @GetMapping("/profile")
     public String profile(Authentication authentication, Model model) {
         UserAccount account = current(authentication);
-        if (!model.containsAttribute("profileForm")) {
-            model.addAttribute("profileForm", new ProfileForm(account));
+        if (!model.containsAttribute(PROFILE_FORM)) {
+            model.addAttribute(PROFILE_FORM, new ProfileForm(account));
         }
-        if (!model.containsAttribute("passwordForm")) {
-            model.addAttribute("passwordForm", new PasswordForm());
+        if (!model.containsAttribute(PASSWORD_FORM)) {
+            model.addAttribute(PASSWORD_FORM, new PasswordForm());
         }
         populate(model, account);
-        return "profile";
+        return PROFILE;
     }
 
     @PostMapping("/profile")
-    public String updateProfile(@Valid @ModelAttribute("profileForm") ProfileForm form, BindingResult result,
+    public String updateProfile(@Valid @ModelAttribute(PROFILE_FORM) ProfileForm form, BindingResult result,
                                 Authentication authentication, Model model, RedirectAttributes redirect) {
         UserAccount account = current(authentication);
         if (result.hasErrors()) {
-            model.addAttribute("passwordForm", new PasswordForm());
+            model.addAttribute(PASSWORD_FORM, new PasswordForm());
             populate(model, account);
-            return "profile";
+            return PROFILE;
         }
         try {
             accounts.updateProfile(account.getId(), form.getDisplayName(), form.getEmail());
@@ -53,20 +56,20 @@ public class ProfileController {
             return "redirect:/profile";
         } catch (IllegalArgumentException exception) {
             result.reject("profile.failed", exception.getMessage());
-            model.addAttribute("passwordForm", new PasswordForm());
+            model.addAttribute(PASSWORD_FORM, new PasswordForm());
             populate(model, account);
-            return "profile";
+            return PROFILE;
         }
     }
 
     @PostMapping("/profile/password")
-    public String changePassword(@Valid @ModelAttribute("passwordForm") PasswordForm form, BindingResult result,
+    public String changePassword(@Valid @ModelAttribute(PASSWORD_FORM) PasswordForm form, BindingResult result,
                                  Authentication authentication, Model model, RedirectAttributes redirect) {
         UserAccount account = current(authentication);
         if (result.hasErrors()) {
-            model.addAttribute("profileForm", new ProfileForm(account));
+            model.addAttribute(PROFILE_FORM, new ProfileForm(account));
             populate(model, account);
-            return "profile";
+            return PROFILE;
         }
         try {
             accounts.changePassword(account.getId(), form.getCurrentPassword(), form.getNewPassword(),
@@ -75,14 +78,14 @@ public class ProfileController {
             return "redirect:/profile";
         } catch (IllegalArgumentException exception) {
             result.reject("password.failed", exception.getMessage());
-            model.addAttribute("profileForm", new ProfileForm(account));
+            model.addAttribute(PROFILE_FORM, new ProfileForm(account));
             populate(model, account);
-            return "profile";
+            return PROFILE;
         }
     }
 
     private void populate(Model model, UserAccount account) {
-        model.addAttribute("activeTab", "profile");
+        model.addAttribute("activeTab", PROFILE);
         model.addAttribute("playCount", history.countForUser(account.getUsername()));
         model.addAttribute("recentPlays", history.recent(account.getUsername(), 5));
     }

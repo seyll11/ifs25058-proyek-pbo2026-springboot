@@ -5,7 +5,6 @@ import id.seirama.model.PlayEvent;
 import id.seirama.usecase.dto.DailyCount;
 
 import java.time.LocalDate;
-import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
@@ -25,7 +24,7 @@ public class PlayHistoryService {
         this.history = history;
     }
 
-    public PlayEvent record(String username, String title, String artist, String kind) {
+    public PlayEvent recordPlay(String username, String title, String artist, String kind) {
         String safeUser = clean(username, 40);
         String safeTitle = clean(title, 160);
         String safeArtist = clean(artist, 160);
@@ -69,7 +68,7 @@ public class PlayHistoryService {
                 .collect(Collectors.groupingBy(event -> event.getPlayedAt().toLocalDate(),
                         Collectors.counting()));
         List<DailyCount> days = new ArrayList<>();
-        DateTimeFormatter formatter = DateTimeFormatter.ofPattern("EEE", new Locale("id", "ID"));
+        DateTimeFormatter formatter = DateTimeFormatter.ofPattern("EEE", Locale.forLanguageTag("id-ID"));
         long max = grouped.values().stream().mapToLong(Long::longValue).max().orElse(0);
         for (int offset = 0; offset < 7; offset++) {
             LocalDate date = start.plusDays(offset);

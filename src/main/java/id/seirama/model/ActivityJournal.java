@@ -14,19 +14,20 @@ public class ActivityJournal {
     private LocalDateTime updatedAt;
 
     public ActivityJournal(String activityLabel, int energyLevel, String note, Song linkedSong, LocalDate entryDate) {
-        this(null, activityLabel, energyLevel, note, linkedSong, entryDate, LocalDateTime.now(), LocalDateTime.now());
+        this(null, activityLabel, energyLevel, note, linkedSong, entryDate,
+                new Timestamps(LocalDateTime.now(), LocalDateTime.now()));
     }
 
     public ActivityJournal(Long id, String activityLabel, int energyLevel, String note, Song linkedSong,
-                       LocalDate entryDate, LocalDateTime createdAt, LocalDateTime updatedAt) {
+                       LocalDate entryDate, Timestamps timestamps) {
         this.id = id;
         this.activityLabel = activityLabel;
         this.energyLevel = energyLevel;
         this.note = note;
         this.linkedSong = linkedSong;
         this.entryDate = entryDate;
-        this.createdAt = createdAt;
-        this.updatedAt = updatedAt;
+        this.createdAt = timestamps.createdAt();
+        this.updatedAt = timestamps.updatedAt();
     }
 
     public void update(String activityLabel, int energyLevel, String note, Song linkedSong, LocalDate entryDate) {

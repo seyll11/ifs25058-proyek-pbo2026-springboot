@@ -15,6 +15,7 @@ import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
 @Controller
 public class AuthController {
+    private static final String REGISTER = "register";
     private final AccountService accounts;
 
     public AuthController(AccountService accounts) {
@@ -37,7 +38,7 @@ public class AuthController {
         if (!model.containsAttribute("form")) {
             model.addAttribute("form", new RegisterForm());
         }
-        return "register";
+        return REGISTER;
     }
 
     @PostMapping("/register")
@@ -52,7 +53,7 @@ public class AuthController {
                     "Username sudah digunakan. Pilih username lain.");
         }
         if (result.hasErrors()) {
-            return "register";
+            return REGISTER;
         }
         try {
             accounts.register(form.getUsername(), form.getPassword(), form.getDisplayName(), form.getEmail());
@@ -60,7 +61,7 @@ public class AuthController {
             return "redirect:/login?registered";
         } catch (IllegalArgumentException exception) {
             result.reject("register.failed", exception.getMessage());
-            return "register";
+            return REGISTER;
         }
     }
 
